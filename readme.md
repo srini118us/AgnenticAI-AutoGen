@@ -2,7 +2,7 @@
 
 ## 📋 Project Overview
 
-This project implements a hierarchical multi-agent system using Microsoft AutoGen framework, featuring two distinct group chat patterns (Round Robin and Selector) with embedded Society of Mind sub-teams. The system demonstrates advanced agent coordination patterns for complex problem-solving scenarios.
+This project implements a hierarchical multi-agent system using Microsoft AutoGen framework, featuring two group chat patterns (both using Round Robin) with embedded Society of Mind sub-teams. The system demonstrates how multiple agents can work together in teams for complex problem-solving scenarios.
 
 ## 🏗️ Architecture
 
@@ -12,15 +12,15 @@ This project implements a hierarchical multi-agent system using Microsoft AutoGe
 ├── Round Robin Group Chat
 │   ├── Project Manager Agent
 │   ├── Developer Agent
-│   └── Society of Mind Sub-Team 1
+│   └── Society of Mind Sub-Team 1 (embedded agents)
 │       ├── Analyzer Agent
 │       ├── Innovator Agent
 │       └── Evaluator Agent
 │
-└── Selector Group Chat
+└── Selector Group Chat (using Round Robin)
     ├── Task Classifier Agent
     ├── Priority Setter Agent
-    └── Society of Mind Sub-Team 2
+    └── Society of Mind Sub-Team 2 (embedded agents)
         ├── Strategist Agent
         ├── Risk Analyst Agent
         └── Optimizer Agent
@@ -28,16 +28,17 @@ This project implements a hierarchical multi-agent system using Microsoft AutoGe
 
 ### Key Components
 
-1. **Round Robin Group Chat**: Agents speak in sequential order, ensuring equal participation
-2. **Selector Group Chat**: Uses intelligent selection logic to choose the most appropriate agent based on task requirements
-3. **Society of Mind Sub-Teams**: Multiple specialized agents working together as collective intelligence units
+1. **Round Robin Group Chat**: Agents speak in sequential order
+2. **Selector Group Chat**: Also uses Round Robin but with task classification agents
+3. **Society of Mind Sub-Teams**: Multiple specialized agents working together within the group chats
+4. **Termination Conditions**: Teams stop when "TERMINATE" is mentioned or max turns reached
 
 ## 🚀 Getting Started
 
 ### Prerequisites
 
 - Python 3.8 or higher
-- OpenAI API key (or compatible LLM API)
+- OpenAI API key
 - pip package manager
 
 ### Installation
@@ -51,18 +52,13 @@ cd AgnenticAI-AutoGen
 2. Install required packages:
 ```bash
 pip install pyautogen
+pip install python-dotenv
 ```
 
 3. Set up your API key:
-```python
-# Option 1: Environment variable (recommended)
-export OPENAI_API_KEY='your-api-key-here'
-
-# Option 2: Direct in code (not recommended for production)
-config_list = [{
-    "model": "gpt-4o",
-    "api_key": "your-api-key-here"
-}]
+```bash
+# Create a .env file
+echo "OPENAI_API_KEY=your-api-key-here" > .env
 ```
 
 ## 💻 Usage
@@ -70,25 +66,34 @@ config_list = [{
 ### Basic Example
 
 ```python
-# Initialize the system
-from autogen import AssistantAgent, UserProxyAgent, GroupChat, GroupChatManager
+import asyncio
+from autogen_agentchat.agents import AssistantAgent
+from autogen_ext.models.openai import OpenAIChatCompletionClient
+from autogen_agentchat.teams import RoundRobinGroupChat
+from autogen_agentchat.messages import TextMessage
+from autogen_agentchat.conditions import TextMentionTermination
 
-# Create configuration
-config_list = [{
-    "model": "gpt-4o",
-    "api_key": os.environ.get("OPENAI_API_KEY")
-}]
+# Setup
+model_client = OpenAIChatCompletionClient(model='gpt-4o', api_key=api_key)
+termination = TextMentionTermination(text='TERMINATE')
 
-llm_config = {
-    "config_list": config_list,
-    "temperature": 0.7,
-}
+# Create agents
+agent = AssistantAgent(
+    name='Agent_Name',
+    model_client=model_client,
+    system_message='Your role description'
+)
 
-# Test Round Robin Group
-test_round_robin_group("Design a new mobile app feature for user engagement")
+# Create team
+team = RoundRobinGroupChat(
+    participants=[agent1, agent2, agent3],
+    termination_condition=termination,
+    max_turns=10
+)
 
-# Test Selector Group  
-test_selector_group("Analyze scaling our system to handle 10x users")
+# Run task
+task = TextMessage(content='Your task here', source='user')
+result = await team.run(task=task)
 ```
 
 ### Running the Complete System
@@ -96,63 +101,65 @@ test_selector_group("Analyze scaling our system to handle 10x users")
 1. Open the Jupyter notebook in the repository
 2. Execute all cells in order
 3. The system will demonstrate both group chat patterns
-4. Observe how Society of Mind sub-teams collaborate internally
+4. Observe how Society of Mind sub-teams collaborate
 
 ## 🔧 Configuration
 
-### Agent Customization
-
-Each agent can be customized through its system message:
+### Agent Configuration
 
 ```python
 agent = AssistantAgent(
-    name="Agent_Name",
-    system_message="Define the agent's role and behavior here",
-    llm_config=llm_config,
+    name='Agent_Name',
+    model_client=model_client,
+    description='Agent description',
+    system_message='Define agent behavior and constraints'
 )
 ```
 
-### Group Chat Settings
-
-- `max_round`: Maximum number of conversation rounds
-- `speaker_selection_method`: "round_robin", "random", or custom function
-- `messages`: Initial messages (usually empty list)
-
-### Docker Configuration
-
-To avoid Docker requirements, set `code_execution_config=False` for all UserProxyAgents:
+### Team Configuration
 
 ```python
-user_proxy = UserProxyAgent(
-    name="User",
-    code_execution_config=False,  # Disables Docker requirement
-    human_input_mode="NEVER",
+team = RoundRobinGroupChat(
+    participants=[...],  # List of agents
+    termination_condition=termination,
+    max_turns=10  # Maximum conversation rounds
 )
+```
+
+### Termination Options
+
+```python
+# Single condition
+termination = TextMentionTermination(text='TERMINATE')
+
+# Combined conditions
+termination = TextMentionTermination(text='TERMINATE') | MaxMessageTermination(max_messages=8)
 ```
 
 ## 📊 Features
 
 ### Round Robin Group Chat
 - **Sequential Processing**: Each agent speaks in turn
-- **Predictable Flow**: Project Manager → Developer → Society of Mind Team
-- **Best For**: Structured tasks requiring input from all perspectives
+- **Society of Mind Integration**: Sub-team agents participate in sequence
+- **Use Case**: Structured problem-solving with multiple perspectives
 
 ### Selector Group Chat
-- **Dynamic Selection**: Agents chosen based on task requirements
-- **Intelligent Routing**: Complex tasks automatically routed to Society of Mind team
-- **Best For**: Varied tasks requiring different expertise levels
+- **Task Classification**: First agent classifies the task
+- **Priority Setting**: Second agent sets priority
+- **Society of Mind Activation**: Strategic sub-team handles complex tasks
+- **Use Case**: Routing tasks based on complexity
 
-### Society of Mind Integration
-- **Collective Intelligence**: Multiple agents work together as one unit
-- **Internal Collaboration**: Sub-team agents discuss before providing unified response
-- **Hierarchical Structure**: Sub-teams appear as single agents to parent groups
+### Society of Mind Sub-Teams
+- **Embedded Teams**: Agents work as part of the larger group
+- **Specialized Roles**: Each agent has a specific function
+- **Collaborative Output**: Multiple perspectives on single problem
 
 ## 🧪 Testing
 
-Run the provided test cases to see the system in action:
+The notebook includes two main test scenarios:
 
-1. **Design Task** (Round Robin): Tests sequential collaboration on creative tasks
-2. **Scaling Challenge** (Selector): Tests intelligent routing for complex problems
+1. **Design Task** (Round Robin): Tests collaborative feature design
+2. **Scaling Challenge** (Selector): Tests strategic planning for complex problems
 
 ## 📝 Example Output
 
@@ -161,116 +168,85 @@ Run the provided test cases to see the system in action:
 ROUND ROBIN GROUP CHAT (with Society of Mind Sub-Team 1)
 ==================================================
 
-Project_Manager: I'll coordinate this mobile app feature design...
-Developer: From a technical perspective, we could implement...
-SubTeam1_Manager: [Internal collaboration between Analyzer, Innovator, and Evaluator]
-  - Analyzer: Breaking down user engagement metrics...
-  - Innovator: Proposing gamification features...
-  - Evaluator: Assessing implementation feasibility...
+user: Design a new mobile app feature for user engagement
+
+Project_Manager: I'll coordinate the team to design an engaging mobile feature.
+
+Developer: I'll implement a gamification system with achievement badges.
+
+Analyzer_SubTeam1: Key components: user motivation, retention metrics, and interaction patterns.
+
+Innovator_SubTeam1: Add AI-powered personalized daily challenges matching user interests.
+
+Evaluator_SubTeam1: Feasible solution with good engagement potential. TERMINATE
+
+Stop reason: Text 'TERMINATE' mentioned
 ```
-
-## 🤝 Contributing
-
-We welcome contributions! Here's how you can help:
-
-### For Bug Fixes or Features:
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/YourFeature`)
-3. Commit your changes (`git commit -m 'Add YourFeature'`)
-4. Push to the branch (`git push origin feature/YourFeature`)
-5. Open a Pull Request
-
-### For Documentation:
-- Fix typos or clarify instructions
-- Add examples or use cases
-- Improve code comments
-
-### For Questions or Discussions:
-- Open an issue with the "question" label
-- Join discussions in existing issues
-
-## 📚 References
-
-- [Microsoft AutoGen Documentation](https://microsoft.github.io/autogen/)
-- [AutoGen GitHub Repository](https://github.com/microsoft/autogen)
-- [Society of Mind Theory](https://en.wikipedia.org/wiki/Society_of_Mind)
-
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## 🙏 Acknowledgments
-
-- Microsoft Research for the AutoGen framework
-- Marvin Minsky for the Society of Mind concept
-- The AutoGen community for documentation and examples
 
 ## 🐛 Troubleshooting
 
 ### Common Issues
 
-1. **Docker Error**: 
-   ```python
-   # Add to all UserProxyAgents:
-   code_execution_config=False
-   ```
-
-2. **API Key Issues**: 
-   - Verify your API key is valid
-   - Check you have sufficient credits
-   - Ensure the key has access to the model (gpt-4o)
-
-3. **Import Errors**: 
+1. **Import Errors**: 
    ```bash
-   # Make sure you install the correct package:
-   pip install pyautogen  # ✓ Correct
-   # NOT: pip install autogen
-   ```
-
-4. **Module Not Found**:
-   ```bash
-   # Uninstall any conflicting packages:
-   pip uninstall autogen pyautogen -y
+   # Make sure you have the correct package
    pip install pyautogen
    ```
 
-### Getting Help
+2. **API Key Issues**: 
+   - Verify your `.env` file exists
+   - Check API key is valid
+   - Ensure sufficient credits
 
-- Check the [Issues](https://github.com/srini118us/AgnenticAI-AutoGen/issues) section
-- Review [AutoGen Documentation](https://microsoft.github.io/autogen/)
-- Ensure you're using compatible versions of all dependencies
+3. **Async Errors in Jupyter**:
+   ```python
+   # Use this in Jupyter notebooks
+   await main()
+   
+   # Use this in Python scripts
+   asyncio.run(main())
+   ```
+
+## 📚 Key Concepts Explained
+
+- **AssistantAgent**: AI-powered agents with specific roles
+- **RoundRobinGroupChat**: Agents speak in sequential order
+- **TextMessage**: Message format for tasks
+- **TextMentionTermination**: Stops chat when specific text appears
+- **Society of Mind**: Multiple agents working as a cohesive unit
 
 ## 📁 Repository Structure
 
 ```
 AgnenticAI-AutoGen/
-├── README.md                 # This file
-├── multi_agent_team.ipynb   # Main Jupyter notebook with implementation
-├── requirements.txt         # Python dependencies (if applicable)
-└── LICENSE                  # MIT License
+├── README.md                    # This file
+├── assignment_solution.ipynb    # Main implementation
+├── requirements.txt            # Python dependencies
+└── .env                       # API key configuration
 ```
 
-## 🎯 Use Cases
+## 🤝 Contributing
 
-This multi-agent system can be adapted for:
+We welcome contributions! Please:
+1. Fork the repository
+2. Create your feature branch
+3. Commit your changes
+4. Push to the branch
+5. Open a Pull Request
 
-- **Software Development**: Code review, architecture design, implementation planning
-- **Business Strategy**: Market analysis, risk assessment, strategic planning
-- **Content Creation**: Blog posts, marketing materials, technical documentation
-- **Problem Solving**: Complex analytical tasks, research projects, decision making
-- **Education**: Interactive learning, concept explanation, tutorial creation
+## 📄 License
 
-## 📈 Future Enhancements
+This project is licensed under the MIT License.
 
-- Add more specialized agents for specific domains
-- Implement memory persistence across sessions
-- Create web interface for easier interaction
-- Add support for other LLM providers (Anthropic, Cohere, etc.)
-- Implement agent learning from conversation history
+## 🙏 Acknowledgments
+
+- Microsoft Research for the AutoGen framework
+- Course instructors for the learning materials
+- Marvin Minsky for the Society of Mind concept
 
 ---
 
-**Note**: This is an educational project demonstrating multi-agent collaboration patterns. Adjust agent behaviors and group configurations based on your specific use case.
+**Note**: This is an educational project demonstrating multi-agent collaboration using the newer AutoGen API (autogen_agentchat).
 
 **Author**: Srinivas  
 **Repository**: [https://github.com/srini118us/AgnenticAI-AutoGen](https://github.com/srini118us/AgnenticAI-AutoGen)  
